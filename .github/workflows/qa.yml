@@ -1,0 +1,56 @@
+name: Deploy to QA
+
+concurrency: 1
+
+on:
+  workflow_dispatch:
+
+  pull_request:
+    types:
+      - opened
+      - synchronize
+    branches:
+      - main
+    paths:
+      - "databricks_streaming_pipeline_superstore/**/*.yml"
+      - "databricks_streaming_pipeline_superstore/**/*.py"
+
+jobs:
+  deploy:
+    name: "Deploy bundle"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: databricks_streaming_pipeline_superstore
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - uses: databricks/setup-cli@main
+
+      - run: databricks bundle deploy
+        env:
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          DATABRICKS_BUNDLE_ENV: qa
+
+  pipeline_update:
+    name: "Run pipeline update"
+    runs-on: ubuntu-latest
+    needs: deploy
+    defaults:
+      run:
+        working-directory: databricks_streaming_pipeline_superstore
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - uses: databricks/setup-cli@main
+
+      - shell: bash
+        name: Run pipeline update
+        run: |
+          set -o pipefail
+          databricks bundle run databricks_streaming_pipeline_superstore --refresh-all 2>&1 | tee output.log
+        env:
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          DATABRICKS_BUNDLE_ENV: qa
